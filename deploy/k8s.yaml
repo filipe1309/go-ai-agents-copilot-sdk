@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incident-commander
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: incident-commander
+  template:
+    metadata:
+      labels:
+        app: incident-commander
+    spec:
+      containers:
+        - name: agent
+          image: ghcr.io/your-org/incident-commander:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: COPILOT_GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: copilot-secrets
+                  key: github-token
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector.observability:4318"
+          volumeMounts:
+            - name: session-state
+              mountPath: /home/nonroot/.copilot/session-state
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+      volumes:
+        - name: session-state
+          persistentVolumeClaim:
+            claimName: incident-commander-sessions
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: incident-commander
+spec:
+  selector:
+    app: incident-commander
+  ports:
+    - port: 80
+      targetPort: 8080
